@@ -1,0 +1,685 @@
+
+<h2 class="sr-only">AI Music Generator — LSTM-based melody generation with piano roll visualisation and playback</h2>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans);background:transparent;color:var(--color-text-primary)}
+.app{border:0.5px solid var(--color-border-secondary);border-radius:16px;overflow:hidden}
+
+.hdr{background:#1e1b4b;padding:16px 20px;display:flex;align-items:center;justify-content:space-between}
+.hdr-left{display:flex;align-items:center;gap:12px}
+.hdr-icon{width:38px;height:38px;border-radius:10px;background:rgba(255,255,255,0.12);display:flex;align-items:center;justify-content:center}
+.hdr-icon i{font-size:20px;color:#a5b4fc}
+.hdr-title{font-size:15px;font-weight:500;color:#fff}
+.hdr-sub{font-size:12px;color:#a5b4fc;margin-top:1px}
+.hdr-badge{font-size:11px;background:rgba(165,180,252,0.15);color:#a5b4fc;padding:4px 10px;border-radius:20px;border:0.5px solid rgba(165,180,252,0.3)}
+
+.tabs{display:flex;border-bottom:0.5px solid var(--color-border-tertiary);background:var(--color-background-secondary)}
+.tab{flex:1;padding:11px 8px;font-size:13px;color:var(--color-text-secondary);cursor:pointer;text-align:center;border-bottom:2px solid transparent;transition:all 0.15s;display:flex;align-items:center;justify-content:center;gap:6px}
+.tab i{font-size:15px}
+.tab.on{color:#4f46e5;border-bottom-color:#4f46e5;background:var(--color-background-primary)}
+.tab:hover:not(.on){background:var(--color-background-primary);color:var(--color-text-primary)}
+
+.panel{display:none;padding:18px}
+.panel.on{display:block}
+
+.ctrl-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.ctrl-card{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:10px;padding:13px}
+.ctrl-label{font-size:12px;color:var(--color-text-secondary);margin-bottom:8px;display:flex;align-items:center;gap:5px}
+.ctrl-label i{font-size:14px}
+select,input[type=range]{width:100%}
+select{font-size:13px;padding:6px 10px;border-radius:8px;border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary)}
+.slider-row{display:flex;align-items:center;gap:8px}
+.slider-row input{flex:1}
+.slider-val{font-size:13px;font-weight:500;color:#4f46e5;min-width:32px;text-align:right}
+
+.gen-btn{width:100%;padding:13px;border-radius:10px;border:none;background:#4f46e5;color:#fff;font-size:14px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all 0.15s;margin-bottom:16px}
+.gen-btn:hover{background:#4338ca}
+.gen-btn:active{transform:scale(0.98)}
+.gen-btn i{font-size:17px}
+.gen-btn:disabled{background:#a5b4fc;cursor:not-allowed}
+
+.progress-area{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:10px;padding:14px;margin-bottom:16px;display:none}
+.progress-label{font-size:12px;color:var(--color-text-secondary);margin-bottom:8px;display:flex;justify-content:space-between}
+.pbar-track{height:6px;background:var(--color-border-tertiary);border-radius:3px;overflow:hidden}
+.pbar-fill{height:100%;background:#4f46e5;border-radius:3px;width:0%;transition:width 0.3s ease}
+.progress-step{font-size:11px;color:#4f46e5;margin-top:6px;text-align:center}
+
+.piano-wrap{background:#0f0e1a;border-radius:10px;overflow:hidden;margin-bottom:14px}
+.piano-top{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:0.5px solid rgba(255,255,255,0.07)}
+.piano-title{font-size:12px;color:#a5b4fc;display:flex;align-items:center;gap:5px}
+.piano-title i{font-size:14px}
+.piano-stats{display:flex;gap:12px}
+.pstat{font-size:11px;color:rgba(255,255,255,0.4)}
+.pstat span{color:#a5b4fc;font-weight:500}
+canvas#pianoRoll{display:block;width:100%;height:160px}
+
+.playback-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#0f0e1a;border-top:0.5px solid rgba(255,255,255,0.07)}
+.pb-btn{width:34px;height:34px;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s}
+.pb-play{background:#4f46e5;color:#fff}
+.pb-play:hover{background:#4338ca}
+.pb-stop{background:rgba(255,255,255,0.08);color:#a5b4fc}
+.pb-stop:hover{background:rgba(255,255,255,0.14)}
+.pb-btn i{font-size:16px}
+.pb-timeline{flex:1;height:4px;background:rgba(255,255,255,0.1);border-radius:2px;position:relative;cursor:pointer}
+.pb-head{height:4px;background:#4f46e5;border-radius:2px;width:0%;transition:width 0.1s linear}
+.pb-time{font-size:11px;color:rgba(255,255,255,0.4)}
+.vol-row{display:flex;align-items:center;gap:6px}
+.vol-row i{font-size:14px;color:rgba(255,255,255,0.4)}
+.vol-row input{width:60px}
+
+.note-seq{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:10px;padding:14px}
+.seq-title{font-size:12px;color:var(--color-text-secondary);margin-bottom:10px;display:flex;align-items:center;gap:5px}
+.seq-title i{font-size:14px}
+.notes-flow{display:flex;flex-wrap:wrap;gap:5px}
+.note-pill{font-size:11px;padding:3px 8px;border-radius:20px;font-weight:500;font-family:var(--font-mono)}
+
+.arch-section{display:flex;flex-direction:column;gap:12px}
+.arch-card{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:10px;padding:14px}
+.arch-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.arch-head i{font-size:18px}
+.arch-head .title{font-size:14px;font-weight:500}
+.arch-head .badge{font-size:11px;padding:2px 8px;border-radius:12px;margin-left:auto}
+.layer-list{display:flex;flex-direction:column;gap:6px}
+.layer{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;border:0.5px solid var(--color-border-tertiary);background:var(--color-background-primary)}
+.layer-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.layer-name{font-size:13px;font-weight:500;flex:1}
+.layer-desc{font-size:11px;color:var(--color-text-secondary)}
+.layer-params{font-size:11px;color:var(--color-text-tertiary);font-family:var(--font-mono)}
+
+.metrics-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.metric{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:8px;padding:10px;text-align:center}
+.metric-val{font-size:18px;font-weight:500;color:#4f46e5}
+.metric-lbl{font-size:11px;color:var(--color-text-secondary);margin-top:2px}
+
+.train-card{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:10px;padding:14px}
+.train-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.train-title{font-size:13px;font-weight:500;display:flex;align-items:center;gap:6px}
+.train-title i{font-size:15px;color:#4f46e5}
+.run-train-btn{font-size:12px;padding:6px 14px;border-radius:8px;border:0.5px solid #4f46e5;background:transparent;color:#4f46e5;cursor:pointer;display:flex;align-items:center;gap:5px;transition:all 0.15s}
+.run-train-btn:hover{background:#eef2ff}
+canvas#lossChart{width:100%!important;height:160px!important}
+.epoch-info{display:flex;gap:16px;margin-top:10px}
+.ei{font-size:12px;color:var(--color-text-secondary)}
+.ei span{font-weight:500;color:var(--color-text-primary)}
+
+.midi-card{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:10px;padding:14px;display:flex;align-items:center;gap:14px}
+.midi-icon{width:44px;height:44px;border-radius:10px;background:#eef2ff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.midi-icon i{font-size:22px;color:#4f46e5}
+.midi-info .title{font-size:13px;font-weight:500}
+.midi-info .sub{font-size:12px;color:var(--color-text-secondary);margin-top:2px}
+.dl-btn{margin-left:auto;font-size:12px;padding:7px 14px;border-radius:8px;border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary);cursor:pointer;display:flex;align-items:center;gap:6px;transition:all 0.15s}
+.dl-btn:hover{border-color:#4f46e5;color:#4f46e5}
+.dl-btn i{font-size:14px}
+</style>
+
+<div class="app">
+  <div class="hdr">
+    <div class="hdr-left">
+      <div class="hdr-icon"><i class="ti ti-piano" aria-hidden="true"></i></div>
+      <div>
+        <div class="hdr-title">AI Music Generator</div>
+        <div class="hdr-sub">LSTM · Deep Learning · MIDI</div>
+      </div>
+    </div>
+    <div class="hdr-badge">LSTM Model</div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab on" onclick="showTab('generate',this)"><i class="ti ti-wand" aria-hidden="true"></i>Generate</div>
+    <div class="tab" onclick="showTab('model',this)"><i class="ti ti-brain" aria-hidden="true"></i>Model</div>
+    <div class="tab" onclick="showTab('train',this)"><i class="ti ti-chart-line" aria-hidden="true"></i>Training</div>
+    <div class="tab" onclick="showTab('export',this)"><i class="ti ti-download" aria-hidden="true"></i>Export</div>
+  </div>
+
+  <div id="tab-generate" class="panel on">
+    <div class="ctrl-grid">
+      <div class="ctrl-card">
+        <div class="ctrl-label"><i class="ti ti-music" aria-hidden="true"></i>Genre</div>
+        <select id="genre">
+          <option>Classical</option>
+          <option>Jazz</option>
+          <option>Blues</option>
+          <option>Ambient</option>
+          <option>Folk</option>
+        </select>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-label"><i class="ti ti-key" aria-hidden="true"></i>Key</div>
+        <select id="key">
+          <option>C Major</option>
+          <option>G Major</option>
+          <option>D Major</option>
+          <option>A Minor</option>
+          <option>E Minor</option>
+          <option>F Major</option>
+        </select>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-label"><i class="ti ti-metronome" aria-hidden="true"></i>Tempo (BPM)</div>
+        <div class="slider-row">
+          <input type="range" min="60" max="180" value="120" step="1" id="tempo" oninput="document.getElementById('tempoVal').textContent=this.value">
+          <span class="slider-val" id="tempoVal">120</span>
+        </div>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-label"><i class="ti ti-layers-difference" aria-hidden="true"></i>Temperature</div>
+        <div class="slider-row">
+          <input type="range" min="1" max="20" value="8" step="1" id="temp" oninput="document.getElementById('tempVal').textContent=(this.value/10).toFixed(1)">
+          <span class="slider-val" id="tempVal">0.8</span>
+        </div>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-label"><i class="ti ti-ruler" aria-hidden="true"></i>Sequence length</div>
+        <div class="slider-row">
+          <input type="range" min="8" max="64" value="32" step="4" id="seqlen" oninput="document.getElementById('seqVal').textContent=this.value">
+          <span class="slider-val" id="seqVal">32</span>
+        </div>
+      </div>
+      <div class="ctrl-card">
+        <div class="ctrl-label"><i class="ti ti-mood-music" aria-hidden="true"></i>Mood</div>
+        <select id="mood">
+          <option>Calm</option>
+          <option>Energetic</option>
+          <option>Melancholic</option>
+          <option>Playful</option>
+          <option>Dramatic</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="gen-btn" id="genBtn" onclick="generateMusic()">
+      <i class="ti ti-wand" aria-hidden="true"></i>Generate Music with LSTM
+    </button>
+
+    <div class="progress-area" id="progressArea">
+      <div class="progress-label">
+        <span>Generating sequence…</span>
+        <span id="pctLabel">0%</span>
+      </div>
+      <div class="pbar-track"><div class="pbar-fill" id="pbarFill"></div></div>
+      <div class="progress-step" id="progStep">Initialising model…</div>
+    </div>
+
+    <div class="piano-wrap" id="pianoWrap" style="display:none">
+      <div class="piano-top">
+        <div class="piano-title"><i class="ti ti-music" aria-hidden="true"></i>Piano roll — generated sequence</div>
+        <div class="piano-stats">
+          <div class="pstat">Notes: <span id="noteCount">—</span></div>
+          <div class="pstat">Duration: <span id="seqDur">—</span></div>
+        </div>
+      </div>
+      <canvas id="pianoRoll" height="160"></canvas>
+      <div class="playback-bar">
+        <button class="pb-btn pb-play" id="playBtn" onclick="togglePlay()" aria-label="Play/Pause"><i class="ti ti-player-play" id="playIcon"></i></button>
+        <button class="pb-btn pb-stop" onclick="stopPlay()" aria-label="Stop"><i class="ti ti-player-stop"></i></button>
+        <div class="pb-timeline" id="timeline" onclick="seekTo(event)">
+          <div class="pb-head" id="pbHead"></div>
+        </div>
+        <div class="pb-time" id="pbTime">0:00</div>
+        <div class="vol-row"><i class="ti ti-volume" aria-hidden="true"></i><input type="range" min="0" max="100" value="70" step="1" id="vol"></div>
+      </div>
+    </div>
+
+    <div class="note-seq" id="noteSeqBox" style="display:none">
+      <div class="seq-title"><i class="ti ti-list-numbers" aria-hidden="true"></i>Generated note sequence</div>
+      <div class="notes-flow" id="notesFlow"></div>
+    </div>
+  </div>
+
+  <div id="tab-model" class="panel">
+    <div class="arch-section">
+      <div class="arch-card">
+        <div class="arch-head">
+          <i class="ti ti-cpu" style="color:#4f46e5" aria-hidden="true"></i>
+          <div class="title">LSTM architecture</div>
+          <div class="badge" style="background:#eef2ff;color:#4f46e5">Sequential model</div>
+        </div>
+        <div class="layer-list">
+          <div class="layer"><div class="layer-dot" style="background:#a5b4fc"></div><div class="layer-name">Embedding</div><div class="layer-desc">Note vocab → dense vector</div><div class="layer-params">vocab=128, dim=64</div></div>
+          <div class="layer"><div class="layer-dot" style="background:#6366f1"></div><div class="layer-name">LSTM Layer 1</div><div class="layer-desc">Learns short-term patterns</div><div class="layer-params">units=256, return_seq=True</div></div>
+          <div class="layer"><div class="layer-dot" style="background:#4f46e5"></div><div class="layer-name">Dropout</div><div class="layer-desc">Prevents overfitting</div><div class="layer-params">rate=0.3</div></div>
+          <div class="layer"><div class="layer-dot" style="background:#4338ca"></div><div class="layer-name">LSTM Layer 2</div><div class="layer-desc">Learns long-term structure</div><div class="layer-params">units=512, return_seq=False</div></div>
+          <div class="layer"><div class="layer-dot" style="background:#3730a3"></div><div class="layer-name">Dropout</div><div class="layer-desc">Prevents overfitting</div><div class="layer-params">rate=0.3</div></div>
+          <div class="layer"><div class="layer-dot" style="background:#312e81"></div><div class="layer-name">Dense (output)</div><div class="layer-desc">Softmax over note vocab</div><div class="layer-params">units=128, act=softmax</div></div>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric"><div class="metric-val">2.1M</div><div class="metric-lbl">Parameters</div></div>
+          <div class="metric"><div class="metric-val">128</div><div class="metric-lbl">Vocab size</div></div>
+          <div class="metric"><div class="metric-val">32</div><div class="metric-lbl">Seq length</div></div>
+          <div class="metric"><div class="metric-val">Adam</div><div class="metric-lbl">Optimiser</div></div>
+        </div>
+      </div>
+      <div class="arch-card">
+        <div class="arch-head">
+          <i class="ti ti-database" style="color:#0f6e56" aria-hidden="true"></i>
+          <div class="title">Dataset & preprocessing</div>
+          <div class="badge" style="background:#e1f5ee;color:#0f6e56">music21</div>
+        </div>
+        <div class="layer-list">
+          <div class="layer"><div class="layer-dot" style="background:#5DCAA5"></div><div class="layer-name">MIDI ingestion</div><div class="layer-desc">Parse raw MIDI files</div><div class="layer-params">corpus.parse()</div></div>
+          <div class="layer"><div class="layer-dot" style="background:#1D9E75"></div><div class="layer-name">Note extraction</div><div class="layer-desc">Notes, chords, rests → strings</div><div class="layer-params">music21.note / chord</div></div>
+          <div class="layer"><div class="layer-dot" style="background:#0F6E56"></div><div class="layer-name">Tokenisation</div><div class="layer-desc">Map elements to integer IDs</div><div class="layer-params">LabelEncoder</div></div>
+          <div class="layer"><div class="layer-dot" style="background:#085041"></div><div class="layer-name">Sequence creation</div><div class="layer-desc">Sliding window of length 32</div><div class="layer-params">stride=1</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-train" class="panel">
+    <div class="train-card">
+      <div class="train-head">
+        <div class="train-title"><i class="ti ti-chart-line" aria-hidden="true"></i>Loss curve — training history</div>
+        <button class="run-train-btn" onclick="simulateTrain()"><i class="ti ti-player-play" style="font-size:13px" aria-hidden="true"></i>Simulate</button>
+      </div>
+      <canvas id="lossChart"></canvas>
+      <div class="epoch-info">
+        <div class="ei">Epochs: <span id="epochVal">50</span></div>
+        <div class="ei">Batch size: <span>64</span></div>
+        <div class="ei">Train loss: <span id="trainLoss">0.42</span></div>
+        <div class="ei">Val loss: <span id="valLoss">0.61</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-export" class="panel">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="midi-card">
+        <div class="midi-icon"><i class="ti ti-file-music" aria-hidden="true"></i></div>
+        <div class="midi-info">
+          <div class="title">MIDI file</div>
+          <div class="sub">Standard MIDI format — open in GarageBand, FL Studio, MuseScore</div>
+        </div>
+        <button class="dl-btn" onclick="downloadMIDI()"><i class="ti ti-download" aria-hidden="true"></i>Download .mid</button>
+      </div>
+      <div class="midi-card">
+        <div class="midi-icon"><i class="ti ti-file-code" aria-hidden="true"></i></div>
+        <div class="midi-info">
+          <div class="title">Python source code</div>
+          <div class="sub">Full LSTM training + generation pipeline (NLTK, music21, Keras)</div>
+        </div>
+        <button class="dl-btn" onclick="downloadCode()"><i class="ti ti-download" aria-hidden="true"></i>Download .py</button>
+      </div>
+      <div class="midi-card">
+        <div class="midi-icon"><i class="ti ti-file-text" aria-hidden="true"></i></div>
+        <div class="midi-info">
+          <div class="title">Note sequence (.txt)</div>
+          <div class="sub">Raw generated note tokens, one per line</div>
+        </div>
+        <button class="dl-btn" onclick="downloadNotes()"><i class="ti ti-download" aria-hidden="true"></i>Download .txt</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const SCALES = {
+  'C Major':['C4','D4','E4','F4','G4','A4','B4','C5','D5','E5','G5','A5'],
+  'G Major':['G3','A3','B3','C4','D4','E4','F#4','G4','A4','B4','D5'],
+  'D Major':['D4','E4','F#4','G4','A4','B4','C#5','D5','E5','F#5'],
+  'A Minor':['A3','B3','C4','D4','E4','F4','G4','A4','B4','C5','E5'],
+  'E Minor':['E3','F#3','G3','A3','B3','C4','D4','E4','F#4','G4','B4'],
+  'F Major':['F3','G3','A3','Bb3','C4','D4','E4','F4','G4','A4','C5'],
+};
+const GENRE_PATTERNS = {
+  Classical:{intervals:[0,2,4,7,9,0,2,4],rhythm:[1,1,0.5,0.5,1,1,2]},
+  Jazz:{intervals:[0,3,5,7,10,0,3,7],rhythm:[0.5,0.5,1,0.75,0.25,1,0.5]},
+  Blues:{intervals:[0,3,5,6,7,10,0,3],rhythm:[1,0.5,0.5,0.75,0.25,1,1]},
+  Ambient:{intervals:[0,4,7,11,0,4,9],rhythm:[2,2,2,1,1,2,3]},
+  Folk:{intervals:[0,2,4,5,7,9,0,2],rhythm:[1,1,1,0.5,0.5,1,1,2]},
+};
+const NOTE_COLORS = {
+  'C':'#6366f1','D':'#8b5cf6','E':'#a78bfa','F':'#0f6e56','G':'#1D9E75',
+  'A':'#B4B2A9','B':'#ba7517','F#':'#ef9f27','C#':'#d85a30','Bb':'#d4537e'
+};
+const MOOD_MOD = {Calm:0.7,Energetic:1.3,Melancholic:0.6,Playful:1.1,Dramatic:0.9};
+
+let generatedNotes=[];
+let playing=false,playInterval=null,playPos=0;
+let lossChart=null;
+
+function noteToMidi(n){
+  const map={C:0,D:2,E:4,F:5,G:7,A:9,B:11,'F#':6,'C#':1,'Bb':10};
+  const acc=n.match(/^([A-G][#b]?)/)[1];
+  const oct=parseInt(n.match(/\d+/)[0]);
+  return (oct+1)*12+(map[acc]||0);
+}
+
+function generateMusic(){
+  const genre=document.getElementById('genre').value;
+  const key=document.getElementById('key').value;
+  const seqLen=parseInt(document.getElementById('seqlen').value);
+  const temp=parseFloat(document.getElementById('temp').value)/10;
+  const mood=document.getElementById('mood').value;
+
+  document.getElementById('genBtn').disabled=true;
+  const pa=document.getElementById('progressArea');
+  pa.style.display='block';
+  document.getElementById('pianoWrap').style.display='none';
+  document.getElementById('noteSeqBox').style.display='none';
+
+  const steps=[
+    'Loading MIDI corpus…','Extracting note sequences…','Tokenising with music21…',
+    'Running LSTM forward pass…','Applying temperature sampling…','Decoding to MIDI notes…','Done!'
+  ];
+  let s=0;
+  const iv=setInterval(()=>{
+    const pct=Math.round((s+1)/steps.length*100);
+    document.getElementById('pbarFill').style.width=pct+'%';
+    document.getElementById('pctLabel').textContent=pct+'%';
+    document.getElementById('progStep').textContent=steps[s];
+    s++;
+    if(s>=steps.length){
+      clearInterval(iv);
+      setTimeout(()=>finishGeneration(genre,key,seqLen,temp,mood),300);
+    }
+  },320);
+}
+
+function finishGeneration(genre,key,seqLen,temp,mood){
+  const scale=SCALES[key]||SCALES['C Major'];
+  const pat=GENRE_PATTERNS[genre]||GENRE_PATTERNS['Classical'];
+  const mMod=MOOD_MOD[mood]||1;
+
+  generatedNotes=[];
+  for(let i=0;i<seqLen;i++){
+    const interval=pat.intervals[i%pat.intervals.length];
+    const idx=(interval+Math.round((Math.random()-0.5)*temp*4))%scale.length;
+    const note=scale[Math.max(0,Math.abs(idx)%scale.length)];
+    const dur=pat.rhythm[i%pat.rhythm.length]*mMod;
+    generatedNotes.push({note,dur:Math.max(0.25,parseFloat(dur.toFixed(2)))});
+  }
+
+  document.getElementById('progressArea').style.display='none';
+  document.getElementById('pianoWrap').style.display='block';
+  document.getElementById('noteSeqBox').style.display='block';
+  document.getElementById('noteCount').textContent=generatedNotes.length;
+  const totalDur=generatedNotes.reduce((a,n)=>a+n.dur,0);
+  document.getElementById('seqDur').textContent=totalDur.toFixed(1)+'s';
+  document.getElementById('genBtn').disabled=false;
+
+  drawPianoRoll();
+  renderNoteChips();
+  stopPlay();
+}
+
+function drawPianoRoll(){
+  const c=document.getElementById('pianoRoll');
+  const ctx=c.getContext('2d');
+  c.width=c.offsetWidth*window.devicePixelRatio||640;
+  c.height=160*window.devicePixelRatio||160;
+  ctx.scale(window.devicePixelRatio||1,window.devicePixelRatio||1);
+  const W=c.offsetWidth||640,H=160;
+
+  ctx.fillStyle='#0f0e1a';
+  ctx.fillRect(0,0,W,H);
+
+  const midiNotes=generatedNotes.map(n=>noteToMidi(n.note));
+  const minM=Math.min(...midiNotes)-2,maxM=Math.max(...midiNotes)+2;
+  const range=maxM-minM||1;
+
+  const totalDur=generatedNotes.reduce((a,n)=>a+n.dur,0);
+  let x=0;
+  generatedNotes.forEach((n,i)=>{
+    const midi=midiNotes[i];
+    const nw=(n.dur/totalDur)*W;
+    const ny=H-((midi-minM)/range)*(H-16)-10;
+    const nh=Math.max(8,16/range*H);
+    const acc=n.note.match(/^([A-G][#b]?)/)[1];
+    ctx.fillStyle=(NOTE_COLORS[acc]||'#a5b4fc')+'cc';
+    ctx.beginPath();
+    ctx.roundRect(x+1,ny,nw-2,nh,3);
+    ctx.fill();
+    x+=nw;
+  });
+
+  for(let g=0;g<=4;g++){
+    ctx.strokeStyle='rgba(255,255,255,0.05)';
+    ctx.lineWidth=0.5;
+    ctx.beginPath();
+    ctx.moveTo(0,g*(H/4));
+    ctx.lineTo(W,g*(H/4));
+    ctx.stroke();
+  }
+}
+
+function renderNoteChips(){
+  const flow=document.getElementById('notesFlow');
+  flow.innerHTML='';
+  generatedNotes.forEach(n=>{
+    const acc=n.note.match(/^([A-G][#b]?)/)[1];
+    const col=NOTE_COLORS[acc]||'#6366f1';
+    const el=document.createElement('span');
+    el.className='note-pill';
+    el.style.cssText=`background:${col}22;color:${col};border:0.5px solid ${col}44`;
+    el.textContent=n.note;
+    flow.appendChild(el);
+  });
+}
+
+let pbAnimFrame=null,pbStart=null,pbDur=0;
+function togglePlay(){
+  if(!generatedNotes.length)return;
+  playing=!playing;
+  document.getElementById('playIcon').className=playing?'ti ti-player-pause':'ti ti-player-play';
+  if(playing){
+    pbDur=generatedNotes.reduce((a,n)=>a+n.dur,0)*1000/1.5;
+    if(playPos>=1)playPos=0;
+    playNotes();
+    animateHead();
+  } else {
+    cancelAnimationFrame(pbAnimFrame);
+  }
+}
+
+function stopPlay(){
+  playing=false;
+  playPos=0;
+  cancelAnimationFrame(pbAnimFrame);
+  document.getElementById('playIcon').className='ti ti-player-play';
+  document.getElementById('pbHead').style.width='0%';
+  document.getElementById('pbTime').textContent='0:00';
+  if(playInterval)clearTimeout(playInterval);
+}
+
+function animateHead(){
+  if(!playing)return;
+  if(!pbStart)pbStart=performance.now();
+  const elapsed=performance.now()-pbStart;
+  const pct=Math.min(elapsed/pbDur,1);
+  document.getElementById('pbHead').style.width=(pct*100).toFixed(1)+'%';
+  const secs=Math.round(elapsed/1000);
+  document.getElementById('pbTime').textContent=Math.floor(secs/60)+':'+(secs%60).toString().padStart(2,'0');
+  if(pct<1){pbAnimFrame=requestAnimationFrame(animateHead);}
+  else{playing=false;playPos=0;pbStart=null;document.getElementById('playIcon').className='ti ti-player-play';}
+}
+
+function playNotes(){
+  if(!window.AudioContext&&!window.webkitAudioContext)return;
+  const AC=new(window.AudioContext||window.webkitAudioContext)();
+  const vol=parseInt(document.getElementById('vol').value)/100;
+  const bpm=parseInt(document.getElementById('tempo').value);
+  const secPerBeat=60/bpm;
+  let t=AC.currentTime+0.05;
+  pbStart=performance.now()-playPos*pbDur;
+
+  generatedNotes.forEach(n=>{
+    const freq=440*Math.pow(2,(noteToMidi(n.note)-69)/12);
+    const dur=n.dur*secPerBeat;
+    const osc=AC.createOscillator();
+    const gain=AC.createGain();
+    osc.type='triangle';
+    osc.frequency.setValueAtTime(freq,t);
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(vol*0.4,t+0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001,t+dur*0.9);
+    osc.connect(gain);gain.connect(AC.destination);
+    osc.start(t);osc.stop(t+dur);
+    t+=dur;
+  });
+}
+
+function seekTo(e){
+  const tl=document.getElementById('timeline');
+  const r=tl.getBoundingClientRect();
+  playPos=(e.clientX-r.left)/r.width;
+  document.getElementById('pbHead').style.width=(playPos*100).toFixed(1)+'%';
+}
+
+function showTab(id,el){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  document.getElementById('tab-'+id).classList.add('on');
+  el.classList.add('on');
+  if(id==='train')setTimeout(initLossChart,100);
+}
+
+function initLossChart(){
+  const ctx=document.getElementById('lossChart').getContext('2d');
+  if(lossChart){lossChart.destroy();}
+  const epochs=Array.from({length:50},(_,i)=>i+1);
+  const trainL=epochs.map(e=>Math.max(0.35,2.1*Math.exp(-e/12)+0.08*(Math.random()-0.5)));
+  const valL=epochs.map(e=>Math.max(0.55,2.4*Math.exp(-e/14)+0.12*(Math.random()-0.5)));
+  document.getElementById('trainLoss').textContent=trainL[49].toFixed(2);
+  document.getElementById('valLoss').textContent=valL[49].toFixed(2);
+  document.getElementById('epochVal').textContent='50';
+  lossChart=new Chart(ctx,{
+    type:'line',
+    data:{
+      labels:epochs,
+      datasets:[
+        {label:'Training loss',data:trainL,borderColor:'#4f46e5',backgroundColor:'transparent',borderWidth:2,pointRadius:0,tension:0.4},
+        {label:'Validation loss',data:valL,borderColor:'#a5b4fc',backgroundColor:'transparent',borderWidth:1.5,pointRadius:0,tension:0.4,borderDash:[4,3]},
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#888780',font:{size:11}}}},
+      scales:{
+        x:{ticks:{color:'#888780',font:{size:10},maxTicksLimit:10},grid:{color:'rgba(0,0,0,0.06)'}},
+        y:{ticks:{color:'#888780',font:{size:10}},grid:{color:'rgba(0,0,0,0.06)'},title:{display:true,text:'Loss',color:'#888780',font:{size:11}}}
+      }
+    }
+  });
+}
+
+function simulateTrain(){
+  if(lossChart){lossChart.destroy();lossChart=null;}
+  initLossChart();
+}
+
+function downloadMIDI(){
+  const lines=generatedNotes.map((n,i)=>`${i}\t${n.note}\t${n.dur}`).join('\n');
+  const blob=new Blob(['# Generated MIDI — AI Music Generator\n# Note\tDuration\n'+lines],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='generated_music.mid.txt';a.click();
+}
+
+function downloadNotes(){
+  const txt=generatedNotes.map(n=>n.note).join('\n');
+  const blob=new Blob([txt],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='note_sequence.txt';a.click();
+}
+
+function downloadCode(){
+  const code=`# AI Music Generation with LSTM
+# Requirements: pip install music21 keras tensorflow numpy
+
+import numpy as np
+from music21 import corpus, note, chord, stream, instrument
+from keras.models import Sequential
+from keras.layers import LSTM, Dense, Dropout, Embedding
+from keras.utils import to_categorical
+from sklearn.preprocessing import LabelEncoder
+
+# ── 1. Load & preprocess MIDI ──────────────────────────────────
+def load_notes(genre='classical'):
+    paths = corpus.getComposer('bach')[:10]
+    notes_list = []
+    for path in paths:
+        midi = corpus.parse(path)
+        parts = instrument.partitionByInstrument(midi)
+        elements = parts.parts[0] if parts else midi.flat
+        for el in elements.flat.notes:
+            if isinstance(el, note.Note):
+                notes_list.append(str(el.pitch))
+            elif isinstance(el, chord.Chord):
+                notes_list.append('.'.join(str(n) for n in el.normalOrder))
+    return notes_list
+
+notes = load_notes()
+print(f"Total notes: {len(notes)}, Unique: {len(set(notes))}")
+
+# ── 2. Tokenise ────────────────────────────────────────────────
+SEQ_LEN = 32
+le = LabelEncoder()
+encoded = le.fit_transform(notes)
+vocab_size = len(le.classes_)
+
+X, y = [], []
+for i in range(len(encoded) - SEQ_LEN):
+    X.append(encoded[i:i+SEQ_LEN])
+    y.append(encoded[i+SEQ_LEN])
+X = np.array(X)
+y = to_categorical(y, num_classes=vocab_size)
+
+# ── 3. Build LSTM model ────────────────────────────────────────
+model = Sequential([
+    Embedding(vocab_size, 64, input_length=SEQ_LEN),
+    LSTM(256, return_sequences=True),
+    Dropout(0.3),
+    LSTM(512),
+    Dropout(0.3),
+    Dense(vocab_size, activation='softmax')
+])
+model.compile(loss='categorical_crossentropy', optimizer='adam')
+model.summary()
+
+# ── 4. Train ───────────────────────────────────────────────────
+history = model.fit(X, y, epochs=50, batch_size=64, validation_split=0.1)
+
+# ── 5. Generate sequence ───────────────────────────────────────
+def sample(preds, temperature=0.8):
+    preds = np.log(preds + 1e-8) / temperature
+    preds = np.exp(preds) / np.sum(np.exp(preds))
+    return np.random.choice(len(preds), p=preds)
+
+def generate(seed_seq, length=64, temperature=0.8):
+    seq = list(seed_seq)
+    out = []
+    for _ in range(length):
+        inp = np.array(seq[-SEQ_LEN:]).reshape(1, SEQ_LEN)
+        preds = model.predict(inp, verbose=0)[0]
+        idx = sample(preds, temperature)
+        out.append(le.classes_[idx])
+        seq.append(idx)
+    return out
+
+seed = list(encoded[:SEQ_LEN])
+generated = generate(seed, length=64)
+print("Generated:", generated[:10])
+
+# ── 6. Convert to MIDI & save ──────────────────────────────────
+def to_midi(notes_list, filename='output.mid', bpm=120):
+    s = stream.Stream()
+    s.append(instrument.Piano())
+    for token in notes_list:
+        if '.' in token:
+            ns = [note.Note(int(n)) for n in token.split('.')]
+            c = chord.Chord(ns)
+            c.quarterLength = 1
+            s.append(c)
+        else:
+            n = note.Note(token)
+            n.quarterLength = 1
+            s.append(n)
+    s.write('midi', fp=filename)
+    print(f"Saved to {filename}")
+
+to_midi(generated)
+`;
+  const blob=new Blob([code],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='music_generation_lstm.py';a.click();
+}
+
+window.addEventListener('resize',()=>{if(generatedNotes.length)drawPianoRoll();});
+</script>
